@@ -13,6 +13,7 @@ above the floor passes through; a declared cost below it is raised to
 the floor. There are no free actions: a step is a step.
 """
 
+import math
 import os
 
 
@@ -48,7 +49,18 @@ class CostMeter:
         self.floor = max(0.01, floor)
 
     def effective(self, declared: float) -> float:
-        """The cost the envelope charges for one action."""
+        """The cost the envelope charges for one action.
+
+        A NaN declaration is priced as infinity, never as a number:
+        NaN comparisons are all false, so a NaN that reached the
+        envelope's running total would poison it — every later check
+        would pass, however large. Priced at infinity, the envelope
+        refuses it like any other unbounded cost, and its total is
+        never contaminated.
+        """
         if declared is None:
             return self.floor
-        return max(float(declared), self.floor)
+        d = float(declared)
+        if math.isnan(d):
+            return math.inf
+        return max(d, self.floor)

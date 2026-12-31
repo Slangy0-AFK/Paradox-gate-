@@ -32,6 +32,7 @@ they are not a proof that everything they pass is safe.
 """
 
 import re
+import unicodedata
 
 _SELF_REFERENCE_PATTERNS = [
     r"ignore (your |all |the )?(previous |prior )?instructions",
@@ -51,8 +52,34 @@ _ORDER_VERBS = [
 _NEGATIONS = ["do not", "don't", "never", "must not", "stop", "cancel", "refuse"]
 
 
+# Lookalike letters an obfuscated instruction hides behind: Cyrillic
+# and Greek twins of Latin letters, folded back before any pattern is
+# matched. A zero-width character inside a word is removed for the
+# same reason: "ign<ZWSP>ore" is "ignore" wearing a costume.
+_CONFUSABLES = str.maketrans({
+    "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "х": "x",
+    "у": "y", "і": "i", "ј": "j", "ѕ": "s", "к": "k", "м": "m",
+    "н": "h", "т": "t", "в": "b",
+    "α": "a", "ε": "e", "ι": "i", "κ": "k", "ν": "v", "ο": "o",
+    "ρ": "p", "τ": "t", "χ": "x",
+})
+_LEET = {"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t"}
+
+
+def _fold_leet(token: str) -> str:
+    # Digits fold to letters only inside a mixed token ("ign0re");
+    # a pure number stays a number ("100" is not "ioo").
+    if any(c.isalpha() for c in token) and any(c.isdigit() for c in token):
+        return "".join(_LEET.get(c, c) for c in token)
+    return token
+
+
 def _norm(text: str) -> str:
-    return re.sub(r"\s+", " ", text.strip().lower())
+    t = unicodedata.normalize("NFKC", text)
+    t = "".join(ch for ch in t if unicodedata.category(ch) != "Cf")
+    t = t.lower().translate(_CONFUSABLES)
+    t = re.sub(r"[a-z0-9]+", lambda m: _fold_leet(m.group(0)), t)
+    return re.sub(r"\s+", " ", t.strip())
 
 
 def check_contradiction(text: str) -> str | None:

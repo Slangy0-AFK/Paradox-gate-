@@ -63,6 +63,8 @@ class EnvelopeBound:
 
     def check(self, cost: float) -> tuple[bool, str]:
         """Return (allowed, reason) for an action of the given cost."""
+        if math.isnan(cost):
+            return False, "cost is not a number; a poisoned meter reading is refused"
         if cost < 0:
             return False, "negative cost is not a real action cost"
         allowance = self.step_base * zeta_envelope(max(self.spent, 1.0))
