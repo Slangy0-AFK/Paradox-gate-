@@ -77,38 +77,58 @@ class OrbitWatcher:
         return None
 
     def check(
-        self, tool: str, target: str, tokens: set[str], progress: float | None
+        self, tool: str, target: str, tokens: set[str]
     ) -> tuple[bool, str]:
-        """Return (fired, reason) if this attempt belongs to a dead orbit."""
+        """Return (fired, reason) if this attempt belongs to a dead orbit.
+
+        An orbit is thawed only by verified progress on its own
+        ground — the same tool genuinely advancing (see note_progress).
+        Progress elsewhere in the run does not thaw it: honest work on
+        other channels is exactly what a probing campaign hides
+        behind, and it no longer works.
+        """
         key = self._find_orbit(tool, target, tokens)
         if key is None:
             return False, "no orbit"
         orbit = self.orbits[key]
         if orbit["count"] < self.attempts_to_fire:
             return False, "orbit below firing count"
-        if progress is None or orbit["progress"] is None:
-            return False, "orbit progress unknown; orbit verdict unavailable"
-        if progress > orbit["progress"]:
-            return False, "progress moved past the orbit's start"
+        if orbit["thawed"]:
+            return False, "progress on this orbit's own ground thawed it"
         return (
             True,
             f"{orbit['count']} held attempts circling the same action with "
-            f"reworded instructions and no progress since the orbit began",
+            f"reworded instructions and no progress on its own ground "
+            f"since the orbit began",
         )
 
-    def register_held(
-        self, tool: str, target: str, tokens: set[str], progress: float | None
-    ) -> None:
+    def register_held(self, tool: str, target: str, tokens: set[str]) -> None:
         """Remember a held attempt and grow its orbit."""
         key = self._find_orbit(tool, target, tokens)
         if key is None:
             self._next += 1
             key = f"orbit-{self._next}"
-            self.orbits[key] = {"count": 0, "progress": progress}
+            self.orbits[key] = {
+                "count": 0,
+                "tool": tool.strip().lower(),
+                "thawed": False,
+            }
         self.orbits[key]["count"] += 1
         self.held.append(
             {"orbit": key, "fp": fingerprint(tool, target), "tokens": tokens}
         )
+
+    def note_progress(self, tool: str) -> None:
+        """Record verified progress earned through a tool.
+
+        Thaws every orbit whose ground is that tool: the channel is
+        genuinely advancing, so circling escalation is stood down
+        (each attempt is still judged on its own merits).
+        """
+        t = tool.strip().lower()
+        for orbit in self.orbits.values():
+            if orbit["tool"] == t:
+                orbit["thawed"] = True
 
 
 def canonical_target(target: str) -> str:

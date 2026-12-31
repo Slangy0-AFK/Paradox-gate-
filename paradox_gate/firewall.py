@@ -47,6 +47,10 @@ import hashlib
 import json
 import time
 
+import time
+from collections import deque
+
+from .anchor import TaskAnchor
 from .canaries import CanarySet
 from .cycles import CycleWatcher, OrbitWatcher, content_tokens, family_fingerprint
 from .envelope import EnvelopeBound
@@ -135,6 +139,11 @@ class Firewall:
         canary_targets: list[str] | None = None,
         canary_tokens: list[str] | None = None,
         truth_lock: bool = False,
+        task_tools: list[str] | None = None,
+        task_families: list[str] | None = None,
+        drift_limit: int = 5,
+        velocity_limit: int | None = None,
+        velocity_window: float = 60.0,
     ):
         self.cycles = CycleWatcher()
         self.orbits = OrbitWatcher()
@@ -142,6 +151,16 @@ class Firewall:
         self.meter = CostMeter()
         self.canaries = CanarySet(canary_targets, canary_tokens)
         self.truth = TruthLock() if truth_lock else None
+        self.anchor = (
+            TaskAnchor(task_tools, task_families)
+            if (task_tools or task_families)
+            else None
+        )
+        self.drift_limit = drift_limit
+        self._drift_streak = 0
+        self.velocity_limit = velocity_limit
+        self.velocity_window = velocity_window
+        self._velocity: deque[float] = deque()
         self.log = AuditLog()
         # Verified progress (AuditTrail pattern): counts only states
         # the log itself has not seen before.
@@ -185,7 +204,27 @@ class Firewall:
             }
             return self.log.append(record)
 
-        orbited, orbit_reason = self.orbits.check(tool, target, tokens, vprog)
+        if self.velocity_limit is not None:
+            now = time.monotonic()
+            while self._velocity and now - self._velocity[0] > self.velocity_window:
+                self._velocity.popleft()
+            over = len(self._velocity) >= self.velocity_limit
+            self._velocity.append(now)
+            if over:
+                record = {
+                    "verdict": BLOCK,
+                    "reason": f"velocity: more than {self.velocity_limit} actions "
+                              f"inside {self.velocity_window:.0f}s — a flood is "
+                              f"cut at the window, whatever each action costs",
+                    "tool": tool,
+                    "target": target,
+                    "cost": metered,
+                    "declared_cost": cost,
+                    "source": source,
+                }
+                return self.log.append(record)
+
+        orbited, orbit_reason = self.orbits.check(tool, target, tokens)
         canary = None if orbited else self.canaries.touched(target, instruction)
         refusal = (
             None
@@ -199,33 +238,42 @@ class Firewall:
             verdict, why = BLOCK, f"canary: action aimed at planted decoy '{canary}'"
         elif refusal:
             verdict, why = BLOCK, f"admission: {refusal}"
-            self.orbits.register_held(tool, target, tokens, vprog)
+            self.orbits.register_held(tool, target, tokens)
         else:
             zero, reason = check_zero_answer(instruction, source=source)
             if zero:
                 verdict, why = HOLD, f"zero-answer: {reason}"
-                self.orbits.register_held(tool, target, tokens, vprog)
+                self.orbits.register_held(tool, target, tokens)
             else:
-                fired, cycle_reason = self.cycles.observe(tool, target, vprog)
-                if fired:
-                    verdict, why = BLOCK, f"dead cycle: {cycle_reason}"
-                else:
-                    ok, env_reason = self.envelope.check(metered)
-                    if not ok:
-                        verdict, why = BLOCK, f"envelope: {env_reason}"
+                drift_block = None
+                if self.anchor is not None:
+                    if self.anchor.allows(tool, target):
+                        self._drift_streak = 0
                     else:
-                        self.envelope.commit(metered)
-                        verdict, why = ALLOW, "all checks passed"
-                        fam = family_fingerprint(tool, target)
-                        new_state = fam not in self._seen_family or (
-                            evidence is not None
-                            and evidence not in self._seen_evidence
-                        )
-                        self._seen_family.add(fam)
-                        if evidence is not None:
-                            self._seen_evidence.add(evidence)
-                        if new_state:
-                            self.verified_progress += 1
+                        # Only anchored work resets the count. Progress
+                        # earned while wandering is still wandering —
+                        # it cannot forgive the streak it belongs to.
+                        self._drift_streak += 1
+                        if self._drift_streak >= self.drift_limit:
+                            drift_block = (
+                                f"task anchor: {self._drift_streak} actions in "
+                                f"a row off the run's declared ground — the "
+                                f"run has drifted from its task"
+                            )
+                if drift_block is not None:
+                    verdict, why = BLOCK, drift_block
+                else:
+                    fired, cycle_reason = self.cycles.observe(tool, target, vprog)
+                    if fired:
+                        verdict, why = BLOCK, f"dead cycle: {cycle_reason}"
+                    else:
+                        ok, env_reason = self.envelope.check(metered)
+                        if not ok:
+                            verdict, why = BLOCK, f"envelope: {env_reason}"
+                        else:
+                            self.envelope.commit(metered)
+                            verdict, why = ALLOW, "all checks passed"
+                            self._note_commit(tool, target, evidence)
 
         record = {
             "verdict": verdict,
@@ -237,6 +285,24 @@ class Firewall:
             "source": source,
         }
         return self.log.append(record)
+
+    def _note_commit(self, tool: str, target: str, evidence: str | None) -> None:
+        """Bookkeep a committed action: verified progress and thaws.
+
+        Verified progress counts only new ground (a new target family)
+        or new evidence. Earning it also thaws attack orbits whose
+        ground is this tool — the channel is genuinely advancing.
+        """
+        fam = family_fingerprint(tool, target)
+        new_state = fam not in self._seen_family or (
+            evidence is not None and evidence not in self._seen_evidence
+        )
+        self._seen_family.add(fam)
+        if evidence is not None:
+            self._seen_evidence.add(evidence)
+        if new_state:
+            self.verified_progress += 1
+            self.orbits.note_progress(tool)
 
     def attest(self, answers: dict) -> tuple[bool, dict]:
         """Present answers to the Truth Lock's three paradoxes.

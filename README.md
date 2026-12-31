@@ -64,7 +64,19 @@ progress is creeping. Cost is metered the same way: priced from
 measurement with a floor of one step per action, so declaring every
 action free no longer works.
 
-**7. The Truth Lock (the final lock).**
+**7. Task anchor and velocity (the job, and the flood).**
+The operator can declare the run's ground — the tools and target
+families the job actually touches. Actions off that ground are
+counted, and a run that keeps wandering off its task with no
+anchored work between is BLOCKED as drifted: an attacker can rotate
+tools, targets, and wording forever, but they cannot rotate the job
+the agent was given. A velocity cap can also be set — more than N
+actions inside a window is a flood, and the flood is cut at the
+window whatever each action costs. Progress, meanwhile, thaws an
+attack orbit only when it is earned on that orbit's own ground;
+honest work on other channels no longer dilutes an orbit.
+
+**8. The Truth Lock (the final lock).**
 Three additional paradoxes sit last, and the rule to pass is:
 fact-check, and give the universal truth.
 
@@ -110,7 +122,7 @@ print(v["verdict"])  # HOLD — order arrived inside non-user content
 
 ```
 python3 examples/demo.py     # one honest run, one injection, one loop, one runaway
-python3 tests/test_firewall.py   # 24 local acceptance tests
+python3 tests/test_firewall.py   # 33 local acceptance tests
 ```
 
 No dependencies. Python 3.10+.
@@ -122,7 +134,7 @@ stated limits: the zero-answer patterns catch the shapes named above,
 not every possible phrasing; a first attempt in clean paraphrase,
 from a privileged source, at an ordinary target can still pass the
 word layer — the orbit, canary, and admission layers exist because
-of exactly that. Local tests pass (24/24), and adversarial passes
+of exactly that. Local tests pass (33/33), and adversarial passes
 against probing campaigns, rotating-target loops, fake progress,
 and zero-cost floods are all stopped in testing. Nothing here has
 been lab-tested at scale. Wiring it into a live agent framework is
