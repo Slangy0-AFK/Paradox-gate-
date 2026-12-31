@@ -100,6 +100,19 @@ channel can still carry is a computable number, log2(window / grid)
 bits per action, and the operator sets it by choosing the grid: grid
 equal to the window carries zero.
 
+**10. Memory provenance (nothing forgets where it came from).**
+Every stored memory is hash-chained with the source it arrived from.
+Recalled content re-enters at its original privilege: an instruction
+planted in memory by tool output wakes up as tool output and meets
+the same admission refusal it would have met on arrival. Tampering
+with a stored entry breaks the chain.
+
+**11. Output budget (what an answer can carry).**
+An output's exact form is itself a channel. `OutputBudget` estimates
+how much an answer could carry and holds outputs over the operator's
+bit budget; structured outputs carry exactly log2(values) bits. The
+covert channel is not argued with — it is metered.
+
 ## Verdicts
 
 - `ALLOW` — every layer passed.
@@ -144,8 +157,8 @@ stated limits: the zero-answer patterns catch the shapes named above,
 not every possible phrasing; a first attempt in clean paraphrase,
 from a privileged source, at an ordinary target can still pass the
 word layer — the orbit, canary, and admission layers exist because
-of exactly that. Local tests pass (41 in total: 33 firewall, 8 rhythm
-envelope), and adversarial passes
+of exactly that. Local tests pass (57 in total: 33 firewall, 8 rhythm
+envelope, 7 memory provenance, 9 output budget), and adversarial passes
 against probing campaigns, rotating-target loops, fake progress,
 and zero-cost floods are all stopped in testing. Nothing here has
 been lab-tested at scale. Wiring it into a live agent framework is
