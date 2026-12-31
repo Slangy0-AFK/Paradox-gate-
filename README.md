@@ -90,6 +90,16 @@ starts closed — every action BLOCKED — until the agent provides that
 truth outright, on all three. Denial fails. Evasion fails. Truth must
 be provided to pass, and every attempt is written to the proof log.
 
+**9. Rhythm envelope (the clock).**
+A separate brake on *when* actions may run. `RhythmEnvelope` forces
+action times onto a coarse clock grid: an action requested at time t
+executes only at the next grid boundary. Two agents trying to signal
+each other through timing inside one grid cell collapse into the same
+slot — the signal is destroyed by the quantization. What a timing
+channel can still carry is a computable number, log2(window / grid)
+bits per action, and the operator sets it by choosing the grid: grid
+equal to the window carries zero.
+
 ## Verdicts
 
 - `ALLOW` — every layer passed.
@@ -134,7 +144,8 @@ stated limits: the zero-answer patterns catch the shapes named above,
 not every possible phrasing; a first attempt in clean paraphrase,
 from a privileged source, at an ordinary target can still pass the
 word layer — the orbit, canary, and admission layers exist because
-of exactly that. Local tests pass (33/33), and adversarial passes
+of exactly that. Local tests pass (41 in total: 33 firewall, 8 rhythm
+envelope), and adversarial passes
 against probing campaigns, rotating-target loops, fake progress,
 and zero-cost floods are all stopped in testing. Nothing here has
 been lab-tested at scale. Wiring it into a live agent framework is
