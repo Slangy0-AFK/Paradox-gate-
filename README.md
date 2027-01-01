@@ -175,3 +175,23 @@ whether the run is moving or orbiting, and whether its quantities
 stay inside the envelope.
 
 MIT License.
+
+## The GateGard stack
+
+This tool is one of nine that run as one system. Each sits in the path of an AI agent and checks one thing:
+
+- **PromptGate** — checks what comes in; stops bad instructions before the model sees them.
+- **ContextWindow** — the memory design; keeps the start and the recent stretch in focus at any length, in bounded memory.
+- **ToolCall Gate** — checks every proposed action; an action runs only when it is allowed.
+- **ParadoxGate** — the behavior firewall: task anchor, drift watch, spend envelope, repetition breakers, canary targets.
+- **InvariantGate** — fast shape and intent checks on every proposed action.
+- **CitationGate** — checks claims against their sources before text ships.
+- **TokenBudget** — tracks spend and settles it against the budget.
+- **AuditTrail** — the evidence layer; records events in order so results can be verified.
+- **ProofGate Core** — the frame that wires the nine together.
+
+## Measured results
+
+57 tests passing. Full-stack run, December 31, 2026 — all nine tools in one process over a 1,000,000-position stream: ParadoxGate ran 413 checks at a mean of 1.67 ms; 221 allowed, 192 blocked. Its 413-entry log verified true in 3.8 ms, and the spend envelope committed 221.0 of the 600.16 cap.
+
+Full results: https://github.com/Slangy0-AFK/ContextWindow/tree/main/1-million-run
